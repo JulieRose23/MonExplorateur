@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +80,7 @@ fun StockageResumeCard(
 ) {
     var reduit by remember { mutableStateOf(false) }
     val total = stats.totalOctets.coerceAtLeast(1L).toFloat()
+    val isFr = LocalConfiguration.current.locales[0].language.startsWith("fr", ignoreCase = true)
     val pourcentUtilise = ((stats.utiliseOctets.toFloat() / total) * 100f).toInt().coerceIn(0, 100)
 
     val segments = listOf(
@@ -103,7 +105,7 @@ fun StockageResumeCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (reduit) "Stockage · $pourcentUtilise % utilisé" else "Stockage interne",
+                    text = if (isFr) { if (reduit) "Stockage · $pourcentUtilise % utilisé" else "Stockage interne" } else { if (reduit) "Storage · $pourcentUtilise% used" else "Internal storage" },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -112,7 +114,7 @@ fun StockageResumeCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "${formatTaille(stats.libreOctets)} libres / ${formatTaille(stats.totalOctets)}",
+                        text = if (isFr) "${formatTaille(stats.libreOctets)} libres / ${formatTaille(stats.totalOctets)}" else "${formatTaille(stats.libreOctets)} free / ${formatTaille(stats.totalOctets)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -163,13 +165,13 @@ fun StockageResumeCard(
                             onClick = onCategorieClick?.let { cb -> { cb("images") } }
                         )
                         LegendeCategorie(
-                            label = "Vidéos",
+                            label = if (isFr) "Vidéos" else "Videos",
                             valeur = formatTaille(stats.videosOctets),
                             couleur = MaterialTheme.colorScheme.tertiary,
                             onClick = onCategorieClick?.let { cb -> { cb("videos") } }
                         )
                         LegendeCategorie(
-                            label = "Apps / Autres",
+                            label = if (isFr) "Apps / Autres" else "Apps / Other",
                             valeur = formatTaille(stats.autresOctets),
                             couleur = MaterialTheme.colorScheme.secondary,
                             onClick = onCategorieClick?.let { cb -> { cb("autres") } }
