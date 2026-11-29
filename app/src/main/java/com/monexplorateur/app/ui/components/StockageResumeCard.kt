@@ -19,10 +19,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import java.util.Locale
+import com.monexplorateur.app.data.AppPreferences
+import com.monexplorateur.app.data.LangueApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -77,12 +77,13 @@ fun StockageResumeCard(
     stats: StockageStats,
     formatTaille: (Long) -> String,
     modifier: Modifier = Modifier,
+    isEnglish: Boolean? = null,
     onCategorieClick: ((String) -> Unit)? = null
 ) {
     var reduit by remember { mutableStateOf(false) }
-    val ctx = LocalContext.current
-    val lang = (ctx.resources.configuration.locales[0]?.language ?: Locale.getDefault().language).lowercase(Locale.ROOT)
-    val isFr = lang.startsWith("fr")
+    val langueCourante by AppPreferences.langue.collectAsState()
+    val useEnglish = isEnglish ?: (langueCourante == LangueApp.EN)
+    val isFr = !useEnglish
 
     val total = stats.totalOctets.coerceAtLeast(1L).toFloat()
     val pourcentUtilise = ((stats.utiliseOctets.toFloat() / total) * 100f).toInt().coerceIn(0, 100)
