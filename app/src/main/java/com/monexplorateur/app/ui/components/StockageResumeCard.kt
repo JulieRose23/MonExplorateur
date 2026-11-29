@@ -19,9 +19,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -79,8 +80,11 @@ fun StockageResumeCard(
     onCategorieClick: ((String) -> Unit)? = null
 ) {
     var reduit by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val lang = (ctx.resources.configuration.locales[0]?.language ?: Locale.getDefault().language).lowercase(Locale.ROOT)
+    val isFr = lang.startsWith("fr")
+
     val total = stats.totalOctets.coerceAtLeast(1L).toFloat()
-    val isFr = LocalConfiguration.current.locales[0].language.startsWith("fr", ignoreCase = true)
     val pourcentUtilise = ((stats.utiliseOctets.toFloat() / total) * 100f).toInt().coerceIn(0, 100)
 
     val segments = listOf(
@@ -88,6 +92,18 @@ fun StockageResumeCard(
         Pair(stats.videosOctets.toFloat() / total, MaterialTheme.colorScheme.tertiary),
         Pair(stats.autresOctets.toFloat() / total, MaterialTheme.colorScheme.secondary)
     ).filter { it.first > 0.005f }
+
+    val titreCarte = if (isFr) {
+        if (reduit) "Stockage · $pourcentUtilise % utilisé" else "Stockage interne"
+    } else {
+        if (reduit) "Storage · $pourcentUtilise% used" else "Internal storage"
+    }
+
+    val texteEspace = if (isFr) {
+        "${formatTaille(stats.libreOctets)} libres / ${formatTaille(stats.totalOctets)}"
+    } else {
+        "${formatTaille(stats.libreOctets)} free / ${formatTaille(stats.totalOctets)}"
+    }
 
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
@@ -105,7 +121,7 @@ fun StockageResumeCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isFr) { if (reduit) "Stockage · $pourcentUtilise % utilisé" else "Stockage interne" } else { if (reduit) "Storage · $pourcentUtilise% used" else "Internal storage" },
+                    text = titreCarte,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -114,7 +130,7 @@ fun StockageResumeCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = if (isFr) "${formatTaille(stats.libreOctets)} libres / ${formatTaille(stats.totalOctets)}" else "${formatTaille(stats.libreOctets)} free / ${formatTaille(stats.totalOctets)}",
+                        text = texteEspace,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
