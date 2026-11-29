@@ -1,5 +1,16 @@
 package com.monexplorateur.app.ui.screens
 
+import android.text.format.Formatter
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.monexplorateur.app.ui.components.StockageResumeCard
+import com.monexplorateur.app.ui.components.StockageStats
+import com.monexplorateur.app.ui.components.calculerStockageStats
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -519,7 +530,19 @@ fun ExplorateurUnifieScreen(paddingBasNavigation: PaddingValues = PaddingValues(
                     }
                 }
                 else -> {
-                    LazyColumn(
+                    val sCtx = LocalContext.current
+        var sStats by remember { mutableStateOf<StockageStats?>(null) }
+        LaunchedEffect(Unit) {
+            sStats = calculerStockageStats(sCtx)
+        }
+        sStats?.let {
+            StockageResumeCard(
+                stats = it,
+                formatTaille = { o -> Formatter.formatShortFileSize(sCtx, o) },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
+        LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 84.dp)
                     ) {
