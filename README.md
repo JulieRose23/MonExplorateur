@@ -40,3 +40,8 @@ Gestionnaire de fichiers Android moderne, rapide et open-source développé en *
 1. Ouvrez **LSPosed → Modules → MonExplorateur** et activez le module.
 2. Cochez les applications dans lesquelles vous souhaitez remplacer le sélecteur de fichiers système.
 3. Forcez l'arrêt des applications cochées pour appliquer la redirection.
+
+## Credits
+
+- **Code & UI Assistance:** Gemini
+- **CI/CD & APK Releases:** GitHub Actions
