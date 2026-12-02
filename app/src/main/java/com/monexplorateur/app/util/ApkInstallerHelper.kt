@@ -163,7 +163,7 @@ object ApkInstallerHelper {
             packageInstaller.openSession(sessionId).use { session ->
                 apksExtraits.forEachIndexed { index, splitApk ->
                     splitApk.inputStream().buffered().use { input ->
-                        session.openWrite("split_$index_${splitApk.name}", 0, splitApk.length()).use { output ->
+                        session.openWrite("split_${index}_${splitApk.name}", 0, splitApk.length()).use { output ->
                             input.copyTo(output)
                             session.fsync(output)
                         }
@@ -188,3 +188,4 @@ object ApkInstallerHelper {
         }
     }
 }
+
