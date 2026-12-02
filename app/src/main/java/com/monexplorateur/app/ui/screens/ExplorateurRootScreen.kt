@@ -477,9 +477,13 @@ private suspend fun ouvrirViaCacheRoot(context: Context, item: FichierRoot) {
         Toast.makeText(context, "Impossible de lire ce fichier", Toast.LENGTH_SHORT).show()
         return
     }
+    val ext = fichierCache.extension.lowercase(Locale.getDefault())
+    if (ext in listOf("apk", "apkm", "apks")) {
+        com.monexplorateur.app.util.ApkInstallerHelper.lancerInstallationApk(context, fichierCache)
+        return
+    }
     try {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", fichierCache)
-        val ext = fichierCache.extension.lowercase(Locale.getDefault())
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mime)
@@ -500,3 +504,4 @@ private fun formaterTailleRoot(octets: Long): String {
     val go = mo / 1024.0
     return String.format(Locale.getDefault(), "%.2f Go", go)
 }
+

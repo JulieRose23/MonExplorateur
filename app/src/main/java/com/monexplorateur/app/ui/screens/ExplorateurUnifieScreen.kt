@@ -1,4 +1,4 @@
-package com.monexplorateur.app.ui.screens
+﻿package com.monexplorateur.app.ui.screens
 
 import android.text.format.Formatter
 import androidx.compose.runtime.LaunchedEffect
@@ -1230,9 +1230,13 @@ private suspend fun ouvrirElement(context: Context, item: ElementFichier, en: Bo
         Toast.makeText(context, if (en) "Unable to prepare file" else "Impossible de préparer ce fichier", Toast.LENGTH_SHORT).show()
         return
     }
+    val ext = fichierLocal.extension.lowercase(Locale.getDefault())
+    if (ext in listOf("apk", "apkm", "apks")) {
+        com.monexplorateur.app.util.ApkInstallerHelper.lancerInstallationApk(context, fichierLocal)
+        return
+    }
     try {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", fichierLocal)
-        val ext = fichierLocal.extension.lowercase(Locale.getDefault())
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mime)
@@ -1253,4 +1257,5 @@ private fun formaterTailleUnifie(octets: Long, en: Boolean): String {
     val go = mo / 1024.0
     return String.format(Locale.getDefault(), if (en) "%.2f GB" else "%.2f Go", go)
 }
+
 
