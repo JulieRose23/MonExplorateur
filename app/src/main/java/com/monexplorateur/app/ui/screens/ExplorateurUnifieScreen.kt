@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -398,55 +400,73 @@ fun ExplorateurUnifieScreen(paddingBasNavigation: PaddingValues = PaddingValues(
                         }
                     }
                     else -> {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                val peutRemonter = cheminCourant != "/" && (rootActive || cheminCourant != racineStockage)
-                                if (peutRemonter) {
-                                    IconButton(onClick = {
-                                        val parent = File(cheminCourant).parent
-                                        cheminCourant = if (parent.isNullOrEmpty()) "/" else parent
-                                    }) {
-                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (en) "Back" else "Retour")
-                                    }
-                                } else {
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                }
-                                Text(
-                                    text = cheminCourant,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(onClick = { rechercheActive = true }) {
-                                    Icon(Icons.Default.Search, contentDescription = if (en) "Search everywhere" else "Rechercher partout")
+                        var menuSourceOuvert by remember { mutableStateOf(false) }
+                        val libelleSourceActuelle = when {
+                            cheminCourant.startsWith("$racineStockage/Android/data") -> "Android/data"
+                            cheminCourant == "/" || !cheminCourant.startsWith(racineStockage) -> "Root /"
+                            else -> if (en) "Internal" else "Interne"
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .statusBarsPadding()
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            val peutRemonter = cheminCourant != "/" && (rootActive || cheminCourant != racineStockage)
+                            if (peutRemonter) {
+                                IconButton(onClick = {
+                                    val parent = File(cheminCourant).parent
+                                    cheminCourant = if (parent.isNullOrEmpty()) "/" else parent
+                                }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (en) "Back" else "Retour")
                                 }
                             }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                            ) {
-                                AssistChip(
-                                    onClick = { cheminCourant = racineStockage },
-                                    label = { Text(if (en) "Internal Storage" else "Mémoire interne") }
-                                )
-                                if (shizukuActive) {
-                                    AssistChip(
-                                        onClick = { cheminCourant = "$racineStockage/Android/data" },
-                                        label = { Text("Android/data (Shizuku)") }
+                            Box {
+                                TextButton(
+                                    onClick = { menuSourceOuvert = true },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = libelleSourceActuelle,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
                                     )
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                                 }
-                                if (rootActive) {
-                                    AssistChip(
-                                        onClick = { cheminCourant = "/" },
-                                        label = { Text(if (en) "Root /" else "Racine / (Root)") }
+                                DropdownMenu(
+                                    expanded = menuSourceOuvert,
+                                    onDismissRequest = { menuSourceOuvert = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (en) "Internal Storage" else "Mémoire interne") },
+                                        onClick = { menuSourceOuvert = false; cheminCourant = racineStockage }
                                     )
+                                    if (shizukuActive) {
+                                        DropdownMenuItem(
+                                            text = { Text("Android/data (Shizuku)") },
+                                            onClick = { menuSourceOuvert = false; cheminCourant = "$racineStockage/Android/data" }
+                                        )
+                                    }
+                                    if (rootActive) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (en) "Root /" else "Racine / (Root)") },
+                                            onClick = { menuSourceOuvert = false; cheminCourant = "/" }
+                                        )
+                                    }
                                 }
+                            }
+                            Text(
+                                text = if (cheminCourant.startsWith(racineStockage)) {
+                                    cheminCourant.removePrefix(racineStockage).ifEmpty { "/" }
+                                } else cheminCourant,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                            )
+                            IconButton(onClick = { rechercheActive = true }) {
+                                Icon(Icons.Default.Search, contentDescription = if (en) "Search everywhere" else "Rechercher partout")
                             }
                         }
                     }
@@ -535,12 +555,14 @@ fun ExplorateurUnifieScreen(paddingBasNavigation: PaddingValues = PaddingValues(
         LaunchedEffect(Unit) {
             sStats = calculerStockageStats(sCtx)
         }
-        sStats?.let {
-            StockageResumeCard(
-                stats = it,
-                formatTaille = { o -> Formatter.formatShortFileSize(sCtx, o) },
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            )
+        if (cheminCourant == racineStockage && !rechercheActive) {
+            sStats?.let {
+                StockageResumeCard(
+                    stats = it,
+                    formatTaille = { o -> Formatter.formatShortFileSize(sCtx, o) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
         }
         LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -1257,5 +1279,6 @@ private fun formaterTailleUnifie(octets: Long, en: Boolean): String {
     val go = mo / 1024.0
     return String.format(Locale.getDefault(), if (en) "%.2f GB" else "%.2f Go", go)
 }
+
 
 

@@ -1,4 +1,4 @@
-package com.monexplorateur.app
+﻿package com.monexplorateur.app
 
 import android.app.Activity
 import android.content.Intent
@@ -140,6 +140,7 @@ fun ApplicationPrincipale(
 
     Scaffold(
         topBar = {
+            if (modeSelectionExterne || ongletActif != OngletPrincipal.STOCKAGE) {
             TopAppBar(
                 title = {
                     Text(
@@ -157,7 +158,8 @@ fun ApplicationPrincipale(
                     containerColor = MaterialTheme.colorScheme.surface,
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
-            )
+                )
+                }
         },
         bottomBar = {
             if (!modeSelectionExterne) {

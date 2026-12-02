@@ -1,4 +1,4 @@
-package com.monexplorateur.app.ui.components
+﻿package com.monexplorateur.app.ui.components
 
 import android.content.Context
 import android.net.Uri
@@ -80,7 +80,7 @@ fun StockageResumeCard(
     isEnglish: Boolean? = null,
     onCategorieClick: ((String) -> Unit)? = null
 ) {
-    var reduit by remember { mutableStateOf(false) }
+    var reduit by remember { mutableStateOf(true) }
     val langueCourante by AppPreferences.langue.collectAsState()
     val useEnglish = isEnglish ?: (langueCourante == LangueApp.EN)
     val isFr = !useEnglish
@@ -239,3 +239,4 @@ private fun LegendeCategorie(
         )
     }
 }
+
