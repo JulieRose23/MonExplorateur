@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -16,6 +16,10 @@
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.google.android.packageinstaller" />
+        <package android:name="com.android.packageinstaller" />
+        <package android:name="com.samsung.android.packageinstaller" />
+        <package android:name="com.miui.packageinstaller" />
     </queries>
 
     <application
@@ -37,6 +41,10 @@
         <meta-data
             android:name="xposedminversion"
             android:value="82" />
+
+        <receiver
+            android:name=".util.ApkInstallResultReceiver"
+            android:exported="false" />
 
         <service
             android:name=".notifications.ArchiveForegroundService"

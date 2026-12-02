@@ -1,17 +1,14 @@
 ﻿package com.monexplorateur.app.util
 
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.monexplorateur.app.security.PathSecurityGuard
 import java.io.File
@@ -20,6 +17,13 @@ import java.util.zip.ZipInputStream
 object ApkInstallerHelper {
 
     private const val APK_MIME = "application/vnd.android.package-archive"
+
+    private val INSTALLATEURS_SYSTEME = listOf(
+        "com.google.android.packageinstaller",
+        "com.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.miui.packageinstaller"
+    )
 
     fun lancerInstallationApk(context: Context, fichierApk: File): Boolean {
         if (!fichierApk.exists() || !fichierApk.isFile) {
@@ -72,16 +76,31 @@ object ApkInstallerHelper {
             }
         }
 
-        // Sans Intent.createChooser() pour conserver l'option système "Toujours" / "Une seule fois"
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, APK_MIME)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            clipData = ClipData.newRawUri(fichierApk.name, uri)
+        fun creerIntent(packageCible: String? = null): Intent {
+            return Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, APK_MIME)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri(fichierApk.name, uri)
+                if (packageCible != null) {
+                    setPackage(packageCible)
+                }
+            }
+        }
+
+        for (pkg in INSTALLATEURS_SYSTEME) {
+            try {
+                val intentDirect = creerIntent(pkg)
+                if (intentDirect.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(intentDirect)
+                    return true
+                }
+            } catch (_: Exception) {
+            }
         }
 
         return try {
-            context.startActivity(intent)
+            context.startActivity(creerIntent())
             true
         } catch (_: Exception) {
             Toast.makeText(context, "Impossible de lancer l'installateur APK", Toast.LENGTH_SHORT).show()
@@ -118,44 +137,6 @@ object ApkInstallerHelper {
             }
 
             val appContext = context.applicationContext
-            val actionCallback = "${appContext.packageName}.ACTION_SPLIT_INSTALL_${System.currentTimeMillis()}"
-
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(ctx: Context, intent: Intent) {
-                    val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-                    when (status) {
-                        PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                            @Suppress("DEPRECATION")
-                            val confirmIntent: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                            } else {
-                                intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                            }
-                            confirmIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            if (confirmIntent != null) {
-                                ctx.startActivity(confirmIntent)
-                            }
-                        }
-                        PackageInstaller.STATUS_SUCCESS -> {
-                            Toast.makeText(ctx, "Installation terminée", Toast.LENGTH_SHORT).show()
-                            try { appContext.unregisterReceiver(this) } catch (_: Exception) {}
-                        }
-                        else -> {
-                            val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Échec de l'installation"
-                            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-                            try { appContext.unregisterReceiver(this) } catch (_: Exception) {}
-                        }
-                    }
-                }
-            }
-
-            ContextCompat.registerReceiver(
-                appContext,
-                receiver,
-                IntentFilter(actionCallback),
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-
             val packageInstaller = appContext.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             val sessionId = packageInstaller.createSession(params)
@@ -170,7 +151,7 @@ object ApkInstallerHelper {
                     }
                 }
 
-                val callbackIntent = Intent(actionCallback).apply { setPackage(appContext.packageName) }
+                val callbackIntent = Intent(appContext, ApkInstallResultReceiver::class.java)
                 val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 } else {
@@ -188,4 +169,3 @@ object ApkInstallerHelper {
         }
     }
 }
-
