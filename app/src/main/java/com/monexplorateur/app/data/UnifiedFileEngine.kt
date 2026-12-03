@@ -124,7 +124,23 @@ object UnifiedFileEngine {
         }
     }
 
+    private val DOSSIERS_PROTEGES = setOf(
+        "Download", "DCIM", "Pictures", "Documents", "Music", "Movies",
+        "Alarms", "Notifications", "Podcasts", "Ringtones", "Audiobooks", "Android"
+    )
+
+    fun estCheminCritiqueProtege(chemin: String): Boolean {
+        val propre = chemin.trimEnd('/')
+        if (propre.isEmpty() || propre == "/" || propre == "/storage" || propre == "/storage/emulated") return true
+        val base = racineStockage.trimEnd('/')
+        if (propre == base) return true
+        val parent = File(propre).parent ?: ""
+        if (parent == base && File(propre).name in DOSSIERS_PROTEGES) return true
+        return false
+    }
+
     suspend fun supprimer(element: ElementFichier): Boolean = withContext(Dispatchers.IO) {
+        if (estCheminCritiqueProtege(element.cheminComplet)) return@withContext false
         when (element.source) {
             SourceFichier.ROOT -> RootManager.supprimer(element.cheminComplet)
             SourceFichier.SHIZUKU -> ShizukuManager.supprimer(element.cheminComplet)
@@ -136,6 +152,7 @@ object UnifiedFileEngine {
     }
 
     suspend fun renommer(element: ElementFichier, nouveauNom: String): Boolean = withContext(Dispatchers.IO) {
+        if (estCheminCritiqueProtege(element.cheminComplet)) return@withContext false
         val parent = File(element.cheminComplet).parent ?: "/"
         val dest = if (parent == "/") "/$nouveauNom" else "$parent/$nouveauNom"
         when (element.source) {
@@ -155,7 +172,8 @@ object UnifiedFileEngine {
 
         for (el in elements) {
             val dest = if (dossierDestination == "/") "/${el.nom}" else "$dossierDestination/${el.nom}"
-            if (el.cheminComplet == dest) continue
+            if (el.cheminComplet == dest || dest.startsWith("${el.cheminComplet}/")) continue
+            if (couper && estCheminCritiqueProtege(el.cheminComplet)) { toutOk = false; continue }
 
             val ok = if (el.source == SourceFichier.STANDARD && sourceDest == SourceFichier.STANDARD) {
                 val srcFile = File(el.cheminComplet)
@@ -200,3 +218,4 @@ object UnifiedFileEngine {
         }
     }
 }
+
