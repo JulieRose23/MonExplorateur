@@ -186,17 +186,22 @@ private fun ApercuImageNatif(fichier: File, en: Boolean) {
 @Composable
 private fun ApercuVideoNatif(fichier: File, en: Boolean) {
     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayerRef by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
     var enLecture by remember { mutableStateOf(true) }
     var dureeMs by remember { mutableIntStateOf(0) }
     var positionMs by remember { mutableIntStateOf(0) }
     var ratioVideo by remember { mutableFloatStateOf(16f / 9f) }
     var controlesVisibles by remember { mutableStateOf(true) }
     var enGlissementSlider by remember { mutableStateOf(false) }
+    var verrouSyncJusquaMs by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(videoViewRef, enLecture, enGlissementSlider) {
         while (videoViewRef != null && enLecture && !enGlissementSlider) {
-            positionMs = videoViewRef?.currentPosition ?: positionMs
-            delay(250)
+            if (android.os.SystemClock.elapsedRealtime() >= verrouSyncJusquaMs) {
+                val posActuelle = videoViewRef?.currentPosition ?: positionMs
+                if (posActuelle >= 0) positionMs = posActuelle
+            }
+            delay(100)
         }
     }
 
@@ -214,7 +219,7 @@ private fun ApercuVideoNatif(fichier: File, en: Boolean) {
             factory = { ctx ->
                 VideoView(ctx).apply {
                     setVideoURI(Uri.fromFile(fichier))
-                    setOnPreparedListener { mp ->
+                    setOnPreparedListener { mp ->`r`n                        mediaPlayerRef = mp
                         if (mp.videoWidth > 0 && mp.videoHeight > 0) {
                             ratioVideo = mp.videoWidth.toFloat() / mp.videoHeight.toFloat()
                         }
@@ -259,7 +264,17 @@ private fun ApercuVideoNatif(fichier: File, en: Boolean) {
                             positionMs = (fraction * dureeMs).toInt()
                         },
                         onValueChangeFinished = {
-                            videoViewRef?.seekTo(positionMs)
+                            verrouSyncJusquaMs = android.os.SystemClock.elapsedRealtime() + 450L
+                            val mp = mediaPlayerRef
+                            if (mp != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                try {
+                                    mp.seekTo(positionMs.toLong(), android.media.MediaPlayer.SEEK_CLOSEST)
+                                } catch (_: Exception) {
+                                    videoViewRef?.seekTo(positionMs)
+                                }
+                            } else {
+                                videoViewRef?.seekTo(positionMs)
+                            }
                             enGlissementSlider = false
                         },
                         modifier = Modifier.height(28.dp),
@@ -526,4 +541,5 @@ private fun decoderBitmapOptimise(fichier: File, maxDim: Int): Bitmap? {
         null
     }
 }
+
 
