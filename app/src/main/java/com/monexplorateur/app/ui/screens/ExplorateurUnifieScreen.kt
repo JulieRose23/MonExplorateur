@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.monexplorateur.app.ui.components.StockageResumeCard
+import com.monexplorateur.app.ui.components.TypeMediaApercu
+import com.monexplorateur.app.ui.components.VisionneuseMediaDialog
+import com.monexplorateur.app.ui.components.detecterTypeMedia
 import com.monexplorateur.app.ui.components.StockageStats
 import com.monexplorateur.app.ui.components.calculerStockageStats
 import android.Manifest
@@ -227,6 +230,7 @@ fun ExplorateurUnifieScreen(paddingBasNavigation: PaddingValues = PaddingValues(
     var archiveAExtraire by remember { mutableStateOf<ElementFichier?>(null) }
     var archiveDestinationPicker by remember { mutableStateOf<ElementFichier?>(null) }
     var elementsACompresser by remember { mutableStateOf<List<ElementFichier>>(emptyList()) }
+    var mediaApercu by remember { mutableStateOf<Pair<File, TypeMediaApercu>?>(null) }
 
     LaunchedEffect(cheminCourant, compteurRefresh, eventRefreshArchive, rootConnecte, shizukuConnecte, rootActive, shizukuActive) {
         chargement = true
@@ -592,7 +596,16 @@ fun ExplorateurUnifieScreen(paddingBasNavigation: PaddingValues = PaddingValues(
                                     } else if (FileUtils.estArchiveSupportee(item.nom)) {
                                         archiveAExtraire = item
                                     } else {
-                                        scope.launch { ouvrirElement(context, item, en) }
+                                        scope.launch {
+                                            val typeMedia = detecterTypeMedia(item.nom)
+                                            if (typeMedia != null) {
+                                                val f = UnifiedFileEngine.preparerFichierLocal(context, item)
+                                                if (f != null && f.exists()) mediaApercu = Pair(f, typeMedia)
+                                                else ouvrirElement(context, item, en)
+                                            } else {
+                                                ouvrirElement(context, item, en)
+                                            }
+                                        }
                                     }
                                 },
                                 onLongClick = {
@@ -612,6 +625,20 @@ fun ExplorateurUnifieScreen(paddingBasNavigation: PaddingValues = PaddingValues(
                 }
             }
         }
+    }
+
+    mediaApercu?.let { (fichierMedia, typeMedia) ->
+        VisionneuseMediaDialog(
+            fichier = fichierMedia,
+            type = typeMedia,
+            en = en,
+            onFermer = { mediaApercu = null },
+            onOuvrirExterne = {
+                val f = fichierMedia
+                mediaApercu = null
+                ouvrirFichierExterneDirect(context, f, en)
+            }
+        )
     }
 
     // Boîte de choix de format pour compresser (ZIP, 7Z, TAR.GZ)
@@ -1246,6 +1273,21 @@ private suspend fun extraireArchiveVers(
     }
 }
 
+private fun ouvrirFichierExterneDirect(context: Context, fichierLocal: File, en: Boolean) {
+    try {
+        val ext = fichierLocal.extension.lowercase(Locale.getDefault())
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", fichierLocal)
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, if (en) "Open with" else "Ouvrir avec"))
+    } catch (_: Exception) {
+        Toast.makeText(context, if (en) "No compatible app found" else "Aucune application compatible", Toast.LENGTH_SHORT).show()
+    }
+}
+
 private suspend fun ouvrirElement(context: Context, item: ElementFichier, en: Boolean) {
     val fichierLocal = UnifiedFileEngine.preparerFichierLocal(context, item)
     if (fichierLocal == null || !fichierLocal.exists()) {
@@ -1279,6 +1321,7 @@ private fun formaterTailleUnifie(octets: Long, en: Boolean): String {
     val go = mo / 1024.0
     return String.format(Locale.getDefault(), if (en) "%.2f GB" else "%.2f Go", go)
 }
+
 
 
 
