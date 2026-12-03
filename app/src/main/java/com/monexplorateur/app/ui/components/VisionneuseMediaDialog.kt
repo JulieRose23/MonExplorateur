@@ -219,7 +219,8 @@ private fun ApercuVideoNatif(fichier: File, en: Boolean) {
             factory = { ctx ->
                 VideoView(ctx).apply {
                     setVideoURI(Uri.fromFile(fichier))
-                    setOnPreparedListener { mp ->`r`n                        mediaPlayerRef = mp
+                    setOnPreparedListener { mp ->
+                        mediaPlayerRef = mp
                         if (mp.videoWidth > 0 && mp.videoHeight > 0) {
                             ratioVideo = mp.videoWidth.toFloat() / mp.videoHeight.toFloat()
                         }
@@ -541,5 +542,6 @@ private fun decoderBitmapOptimise(fichier: File, maxDim: Int): Bitmap? {
         null
     }
 }
+
 
 
