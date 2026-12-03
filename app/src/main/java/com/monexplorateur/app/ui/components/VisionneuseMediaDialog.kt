@@ -242,7 +242,7 @@ private fun ApercuVideoNatif(fichier: File, en: Boolean) {
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 12.dp, vertical = 16.dp)
+                .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 52.dp)
         ) {
             Surface(
                 color = Color(0xE6181818),
@@ -526,3 +526,4 @@ private fun decoderBitmapOptimise(fichier: File, maxDim: Int): Bitmap? {
         null
     }
 }
+
