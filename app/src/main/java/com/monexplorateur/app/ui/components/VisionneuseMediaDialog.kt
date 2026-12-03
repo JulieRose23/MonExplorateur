@@ -12,6 +12,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,14 +80,13 @@ fun VisionneuseMediaDialog(
         onDismissRequest = onFermer,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
+            decorFitsSystemWindows = true
         )
     ) {
         Scaffold(
             containerColor = Color.Black,
             topBar = {
                 TopAppBar(
-                    modifier = Modifier.statusBarsPadding(),
                     title = {
                         Text(
                             text = fichier.name,
@@ -109,7 +114,7 @@ fun VisionneuseMediaDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black)
-                    .padding(top = padding.calculateTopPadding()),
+                    .padding(padding),
                 contentAlignment = Alignment.Center
             ) {
                 when (type) {
@@ -148,7 +153,6 @@ private fun ApercuImageNatif(fichier: File, en: Boolean) {
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .navigationBarsPadding()
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onDoubleTap = {
@@ -236,17 +240,17 @@ private fun ApercuVideoNatif(fichier: File, en: Boolean) {
             visible = controlesVisibles,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 12.dp, vertical = 16.dp)
         ) {
             Surface(
-                color = Color(0xCC141414),
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
+                color = Color(0xE6181818),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Slider(
                         value = if (dureeMs > 0) (positionMs.toFloat() / dureeMs.toFloat()).coerceIn(0f, 1f) else 0f,
@@ -258,6 +262,7 @@ private fun ApercuVideoNatif(fichier: File, en: Boolean) {
                             videoViewRef?.seekTo(positionMs)
                             enGlissementSlider = false
                         },
+                        modifier = Modifier.height(28.dp),
                         colors = SliderDefaults.colors(
                             thumbColor = MaterialTheme.colorScheme.primary,
                             activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -284,6 +289,7 @@ private fun ApercuVideoNatif(fichier: File, en: Boolean) {
                                         enLecture = true
                                     }
                                 },
+                                modifier = Modifier.size(40.dp),
                                 shape = CircleShape
                             ) {
                                 if (enLecture) {
@@ -292,11 +298,14 @@ private fun ApercuVideoNatif(fichier: File, en: Boolean) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = if (en) "Play" else "Lire")
                                 }
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            IconButton(onClick = {
-                                videoViewRef?.seekTo(0)
-                                positionMs = 0
-                            }) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            IconButton(
+                                onClick = {
+                                    videoViewRef?.seekTo(0)
+                                    positionMs = 0
+                                },
+                                modifier = Modifier.size(40.dp)
+                            ) {
                                 Icon(Icons.Default.Refresh, contentDescription = if (en) "Restart" else "Recommencer", tint = Color.White)
                             }
                         }
@@ -356,7 +365,7 @@ private fun ApercuPdfNatif(fichier: File, en: Boolean) {
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onDoubleTap = {
-                                if (scale > 1f) {
+                                if (scale > 1.05f) {
                                     scale = 1f
                                     offsetX = 0f
                                 } else {
@@ -366,16 +375,40 @@ private fun ApercuPdfNatif(fichier: File, en: Boolean) {
                         )
                     }
                     .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val nextScale = (scale * zoom).coerceIn(1f, 4f)
-                            scale = nextScale
-                            offsetX = if (nextScale > 1f) offsetX + pan.x else 0f
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val event = awaitPointerEvent()
+                                val doigtsActifs = event.changes.count { it.pressed }
+                                if (doigtsActifs >= 2) {
+                                    val zoomChange = event.calculateZoom()
+                                    val panChange = event.calculatePan()
+                                    if (zoomChange != 1f || panChange != Offset.Zero) {
+                                        val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
+                                        scale = nextScale
+                                        if (nextScale > 1.02f) {
+                                            val maxOffset = (size.width * (nextScale - 1f)) / 2f
+                                            offsetX = (offsetX + panChange.x).coerceIn(-maxOffset, maxOffset)
+                                        } else {
+                                            offsetX = 0f
+                                        }
+                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    }
+                                } else if (scale > 1.05f && doigtsActifs == 1) {
+                                    val panChange = event.calculatePan()
+                                    if (kotlin.math.abs(panChange.x) > kotlin.math.abs(panChange.y)) {
+                                        val maxOffset = (size.width * (scale - 1f)) / 2f
+                                        offsetX = (offsetX + panChange.x).coerceIn(-maxOffset, maxOffset)
+                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
                         }
                     }
             ) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 76.dp, start = 10.dp, end = 10.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 72.dp, start = 10.dp, end = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxSize()
@@ -432,8 +465,7 @@ private fun ApercuPdfNatif(fichier: File, en: Boolean) {
                     shape = CircleShape,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 14.dp)
+                        .padding(bottom = 16.dp)
                 ) {
                     Text(
                         text = if (scale > 1.05f) {
