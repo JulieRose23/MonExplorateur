@@ -5,17 +5,25 @@ import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.widget.MediaController
 import android.widget.VideoView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,13 +35,16 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -61,12 +72,16 @@ fun VisionneuseMediaDialog(
 ) {
     Dialog(
         onDismissRequest = onFermer,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Scaffold(
             containerColor = Color.Black,
             topBar = {
                 TopAppBar(
+                    modifier = Modifier.statusBarsPadding(),
                     title = {
                         Text(
                             text = fichier.name,
@@ -94,12 +109,12 @@ fun VisionneuseMediaDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black)
-                    .padding(padding),
+                    .padding(top = padding.calculateTopPadding()),
                 contentAlignment = Alignment.Center
             ) {
                 when (type) {
                     TypeMediaApercu.IMAGE -> ApercuImageNatif(fichier = fichier, en = en)
-                    TypeMediaApercu.VIDEO -> ApercuVideoNatif(fichier = fichier)
+                    TypeMediaApercu.VIDEO -> ApercuVideoNatif(fichier = fichier, en = en)
                     TypeMediaApercu.PDF -> ApercuPdfNatif(fichier = fichier, en = en)
                 }
             }
@@ -133,6 +148,7 @@ private fun ApercuImageNatif(fichier: File, en: Boolean) {
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
+                    .navigationBarsPadding()
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onDoubleTap = {
@@ -164,60 +180,165 @@ private fun ApercuImageNatif(fichier: File, en: Boolean) {
 }
 
 @Composable
-private fun ApercuVideoNatif(fichier: File) {
-    val context = LocalContext.current
-    AndroidView(
-        factory = { ctx ->
-            VideoView(ctx).apply {
-                val controller = MediaController(ctx)
-                controller.setAnchorView(this)
-                setMediaController(controller)
-                setVideoURI(Uri.fromFile(fichier))
-                setOnPreparedListener { mp ->
-                    mp.isLooping = false
-                    start()
+private fun ApercuVideoNatif(fichier: File, en: Boolean) {
+    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var enLecture by remember { mutableStateOf(true) }
+    var dureeMs by remember { mutableIntStateOf(0) }
+    var positionMs by remember { mutableIntStateOf(0) }
+    var ratioVideo by remember { mutableFloatStateOf(16f / 9f) }
+    var controlesVisibles by remember { mutableStateOf(true) }
+    var enGlissementSlider by remember { mutableStateOf(false) }
+
+    LaunchedEffect(videoViewRef, enLecture, enGlissementSlider) {
+        while (videoViewRef != null && enLecture && !enGlissementSlider) {
+            positionMs = videoViewRef?.currentPosition ?: positionMs
+            delay(250)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { controlesVisibles = !controlesVisibles },
+        contentAlignment = Alignment.Center
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                VideoView(ctx).apply {
+                    setVideoURI(Uri.fromFile(fichier))
+                    setOnPreparedListener { mp ->
+                        if (mp.videoWidth > 0 && mp.videoHeight > 0) {
+                            ratioVideo = mp.videoWidth.toFloat() / mp.videoHeight.toFloat()
+                        }
+                        dureeMs = mp.duration.coerceAtLeast(1)
+                        mp.isLooping = false
+                        start()
+                        enLecture = true
+                    }
+                    setOnCompletionListener {
+                        enLecture = false
+                        positionMs = dureeMs
+                        controlesVisibles = true
+                    }
+                    videoViewRef = this
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(ratioVideo.coerceIn(0.4f, 3.0f))
+        )
+
+        AnimatedVisibility(
+            visible = controlesVisibles,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Surface(
+                color = Color(0xCC141414),
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Slider(
+                        value = if (dureeMs > 0) (positionMs.toFloat() / dureeMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                        onValueChange = { fraction ->
+                            enGlissementSlider = true
+                            positionMs = (fraction * dureeMs).toInt()
+                        },
+                        onValueChangeFinished = {
+                            videoViewRef?.seekTo(positionMs)
+                            enGlissementSlider = false
+                        },
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                        )
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FilledIconButton(
+                                onClick = {
+                                    val vv = videoViewRef ?: return@FilledIconButton
+                                    if (vv.isPlaying) {
+                                        vv.pause()
+                                        enLecture = false
+                                    } else {
+                                        if (positionMs >= dureeMs - 200) {
+                                            vv.seekTo(0)
+                                        }
+                                        vv.start()
+                                        enLecture = true
+                                    }
+                                },
+                                shape = CircleShape
+                            ) {
+                                if (enLecture) {
+                                    Text("❚❚", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                                } else {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = if (en) "Play" else "Lire")
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            IconButton(onClick = {
+                                videoViewRef?.seekTo(0)
+                                positionMs = 0
+                            }) {
+                                Icon(Icons.Default.Refresh, contentDescription = if (en) "Restart" else "Recommencer", tint = Color.White)
+                            }
+                        }
+                        Text(
+                            text = "${formaterDureeVideo(positionMs)} / ${formaterDureeVideo(dureeMs)}",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
-        },
-        modifier = Modifier.fillMaxSize()
-    )
+        }
+    }
 }
 
 @Composable
 private fun ApercuPdfNatif(fichier: File, en: Boolean) {
-    var pageIndex by remember(fichier.absolutePath) { mutableIntStateOf(0) }
     var pageCount by remember(fichier.absolutePath) { mutableIntStateOf(0) }
-    var pageBitmap by remember(fichier.absolutePath) { mutableStateOf<Bitmap?>(null) }
     var erreur by remember(fichier.absolutePath) { mutableStateOf(false) }
+    val mutexPdf = remember(fichier.absolutePath) { Mutex() }
+    val cachePages = remember(fichier.absolutePath) { mutableStateMapOf<Int, Bitmap>() }
+    val listState = rememberLazyListState()
 
-    LaunchedEffect(fichier.absolutePath, pageIndex) {
-        val res = withContext(Dispatchers.IO) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(fichier.absolutePath) {
+        val total = withContext(Dispatchers.IO) {
             try {
                 ParcelFileDescriptor.open(fichier, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        val total = renderer.pageCount
-                        if (total <= 0) return@use null
-                        val idx = pageIndex.coerceIn(0, total - 1)
-                        renderer.openPage(idx).use { page ->
-                            val ratio = 1600f / page.width.coerceAtLeast(1)
-                            val w = (page.width * ratio).toInt().coerceAtLeast(1)
-                            val h = (page.height * ratio).toInt().coerceAtLeast(1)
-                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                            bmp.eraseColor(android.graphics.Color.WHITE)
-                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            Pair(total, bmp)
-                        }
-                    }
+                    PdfRenderer(pfd).use { it.pageCount }
                 }
             } catch (_: Exception) {
-                null
+                -1
             }
         }
-        if (res != null) {
-            pageCount = res.first
-            pageBitmap = res.second
-        } else {
-            erreur = true
+        if (total > 0) pageCount = total else erreur = true
+    }
+
+    val pageCourante by remember {
+        derivedStateOf {
+            (listState.firstVisibleItemIndex + 1).coerceIn(1, pageCount.coerceAtLeast(1))
         }
     }
 
@@ -226,62 +347,137 @@ private fun ApercuPdfNatif(fichier: File, en: Boolean) {
             text = if (en) "Unable to open PDF" else "Impossible d'ouvrir ce PDF",
             color = Color.White
         )
-        pageBitmap == null -> CircularProgressIndicator(color = Color.White)
+        pageCount == 0 -> CircularProgressIndicator(color = Color.White)
         else -> {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(Color(0xFF1E1E1E)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        bitmap = pageBitmap!!.asImageBitmap(),
-                        contentDescription = "Page ${pageIndex + 1}",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(8.dp)
-                    )
-                }
-                if (pageCount > 1) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xEE121212))
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = { if (pageIndex > 0) pageIndex-- },
-                            enabled = pageIndex > 0
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = if (en) "Previous" else "Précédent",
-                                tint = if (pageIndex > 0) Color.White else Color.Gray
-                            )
-                        }
-                        Text(
-                            text = "Page ${pageIndex + 1} / $pageCount",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelLarge
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF181818))
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1f) {
+                                    scale = 1f
+                                    offsetX = 0f
+                                } else {
+                                    scale = 2.2f
+                                }
+                            }
                         )
-                        IconButton(
-                            onClick = { if (pageIndex < pageCount - 1) pageIndex++ },
-                            enabled = pageIndex < pageCount - 1
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = if (en) "Next" else "Suivant",
-                                tint = if (pageIndex < pageCount - 1) Color.White else Color.Gray
-                            )
+                    }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val nextScale = (scale * zoom).coerceIn(1f, 4f)
+                            scale = nextScale
+                            offsetX = if (nextScale > 1f) offsetX + pan.x else 0f
                         }
                     }
+            ) {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 76.dp, start = 10.dp, end = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offsetX
+                        )
+                ) {
+                    items(pageCount, key = { it }) { index ->
+                        val bmp = cachePages[index]
+                        LaunchedEffect(index) {
+                            if (cachePages[index] == null) {
+                                val rendu = mutexPdf.withLock {
+                                    withContext(Dispatchers.IO) {
+                                        rendrePagePdf(fichier, index, 1400)
+                                    }
+                                }
+                                if (rendu != null) {
+                                    cachePages[index] = rendu
+                                }
+                            }
+                        }
+
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(6.dp),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "Page ${index + 1}",
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(420.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    color = Color(0xDD121212),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 14.dp)
+                ) {
+                    Text(
+                        text = if (scale > 1.05f) {
+                            "Page $pageCourante / $pageCount  •  ${String.format(Locale.getDefault(), "%.1fx", scale)}"
+                        } else {
+                            "Page $pageCourante / $pageCount"
+                        },
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
                 }
             }
         }
     }
+}
+
+private fun rendrePagePdf(fichier: File, index: Int, largeurCible: Int): Bitmap? {
+    return try {
+        ParcelFileDescriptor.open(fichier, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                if (index !in 0 until renderer.pageCount) return null
+                renderer.openPage(index).use { page ->
+                    val ratio = largeurCible.toFloat() / page.width.coerceAtLeast(1)
+                    val w = (page.width * ratio).toInt().coerceAtLeast(1)
+                    val h = (page.height * ratio).toInt().coerceAtLeast(1)
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(android.graphics.Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    bmp
+                }
+            }
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun formaterDureeVideo(ms: Int): String {
+    val totalSec = (ms / 1000).coerceAtLeast(0)
+    val min = totalSec / 60
+    val sec = totalSec % 60
+    return String.format(Locale.getDefault(), "%02d:%02d", min, sec)
 }
 
 private fun decoderBitmapOptimise(fichier: File, maxDim: Int): Bitmap? {
