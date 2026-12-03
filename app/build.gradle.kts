@@ -12,8 +12,8 @@ android {
         applicationId = "com.monexplorateur.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.1.14"
+        versionCode = 25
+        versionName = "1.1.15"
     }
 
     signingConfigs {
@@ -87,6 +87,7 @@ dependencies {
     // Module LSPosed / Xposed (compileOnly : aucun impact sans Root)
     compileOnly("de.robv.android.xposed:api:82")
 }
+
 
 
 
